@@ -130,6 +130,14 @@ def write_latest(obs, today):
     json.dump(d, open(LATEST, "w"), ensure_ascii=False, separators=(",", ":"))
 
 S3_MAX_LEVEL = 1
+# 【測り間違いとみて使わない S3 の値】(2026-12-26) いつもの中央値の30倍を超えた値と、80g/m³ 以上の値。
+# 12/24 の熊野灘の沖で TSM が2日前の0.1〜0.3から97〜124g/m³へ跳ね、広い範囲が「やや濁り」になった。
+# 過去4年・45港の周りの S3「やや」以上で、同じ日の S2 も「やや」以上だった割合(同じ日の S2 のふだんは25%):
+#   3〜10倍 51%・10〜20倍 45%・20〜30倍 32%・30倍超 22%。30倍以下でも80g/m³以上は27%、10〜30倍でも80g/m³未満なら51%
+# 3倍や10倍で切ると、S2 が裏づける濁りまで捨てる。港の表示(4年・65,160港日)は「やや」31.2%→29.5%、「濁り強」は変わらない。
+# 観測の記録(obs/)には残し、いつもの値の計算からも外していない
+S3_MAX_RATIO = 30
+S3_MAX_TSM = 80.0
 # Sentinel-2 がこの日数より古い区画は、より新しい Sentinel-3 に替える(K2b。ユーザー判断 2026-10-15「5日前の情報では遅すぎる」)
 S2_FRESH_DAYS = 2
 
@@ -154,7 +162,7 @@ def merge(c2, c3, today):
 def write_merged(obs3, today):
     """latest.json を S2 の記録から作り直し、S3 を混ぜる(何度回しても同じ結果になる)"""
     c2 = p.latest_cells(p.load_obs(), today)
-    cells, used = merge(c2, p.latest_cells(obs3, today), today)
+    cells, used = merge(c2, p.latest_cells(obs3, today, S3_MAX_RATIO, S3_MAX_TSM), today)
     # "s3" は S3 を使った区画(時計は「同じ日なら S2 を先に」に使う。2026-10-15〜)。cells の形は変えない(古い時計が読めなくなる)
     p.write_latest(None, today, cells=cells, extra={"s3": used})
     print(f"latest.json に S3 を混ぜた: S2 {len(c2)}区画 + S3 {len(used)}区画(うちやや濁り {sum(1 for k in used if cells[k][1] == 1)})")

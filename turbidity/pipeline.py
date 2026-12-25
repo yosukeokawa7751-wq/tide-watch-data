@@ -211,15 +211,18 @@ def by_cell(obs):
     for (date, iy, ix), (v, n) in obs.items(): bc.setdefault((iy, ix), {})[date] = v
     return bc
 
-def latest_cells(obs, today):
-    """区画ごとの、7日以内でいちばん新しい画像の段階 → {"iy_ix": [日付, 段階, いつもの何%]}"""
+def latest_cells(obs, today, max_ratio=None, max_value=None):
+    """区画ごとの、7日以内でいちばん新しい画像の段階 → {"iy_ix": [日付, 段階, いつもの何%]}
+    max_ratio(いつもの中央値の何倍を超えたら)・max_value(値がいくつ以上なら)を渡すと、当たる観測は測り間違いとみて飛ばし、
+    次に新しい画像を見る(→ s3.S3_MAX_RATIO・S3_MAX_TSM)"""
     bc = by_cell(obs)
     cells = {}
     for cell, dd in bc.items():
         recent = [d for d in dd if 0 <= (today - dt.date.fromisoformat(d)).days <= MAX_AGE_DAYS]
-        if not recent: continue
-        d = max(recent)
-        lv, ratio, n = level_of(bc, cell, d)
+        for d in sorted(recent, reverse=True):
+            lv, ratio, n = level_of(bc, cell, d)
+            if ratio is None or not ((max_ratio is not None and ratio > max_ratio) or (max_value is not None and dd[d] >= max_value)): break
+        else: continue   # 7日以内に使える画像が無い
         # 同じ時季の中央値が0以下(澄んだ沖で照り返しを引いた後)は「いつもの何%」が出せない。段階も0なので載せない
         if lv is None or ratio is None: continue
         cells[f"{cell[0]}_{cell[1]}"] = [d, lv, round(ratio * 100)]
